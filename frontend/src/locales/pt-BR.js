@@ -2451,6 +2451,10 @@ export const PT_BR_OVERRIDES = {
   "Two days are on the same weekday.": "Dois dias caem no mesmo dia da semana.",
   "yours": "seu",
   "{0} joined": "{0} entraram",
+  "Missed": "Perdido",
+  "Running program": "Programa em andamento",
+  "Your own schedule": "Seu próprio horário",
+  "“{0}” sets your schedule while it runs. Your own schedule comes back when the programme ends.": "“{0}” define seu horário enquanto está ativo. Seu próprio horário volta quando o programa terminar.",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

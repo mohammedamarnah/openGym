@@ -42,7 +42,7 @@
 // "Your last session" would have opened with, and the reps are the routine's. An RPE target is
 // shown with it and leaves the weight to the policy. A deload week without a %1RM takes the policy's
 // weight down by the usual deload factor, and none of its sessions count for progression.
-import { isoOf, todayISO, uid, weekKey, MONDAY, SUNDAY } from './format.js'
+import { isoOf, todayISO, uid, weekKey, weekOrder, MONDAY, SUNDAY } from './format.js'
 import { queueOf } from './queue.js'
 import { REST, saveRotation, startPass, stopPass, chooseFixedWeek } from './rotation.js'
 import { best1RM, pctOfMax } from './onerm.js'
@@ -435,10 +435,64 @@ export function programmeDayPlan(S, rid, iso = todayISO()) {
   const st = programmeStatus(S, iso)
   if (!st || !st.current || !rid) return null
   if (!programmeRoutineIds(S, st.programme).includes(rid)) return null
-  const items = st.current.r?.[rid]
+  return weekItems(S, st.programme, st.current, rid)
+}
+
+function weekItems(S, p, week, rid) {
+  const items = week?.r?.[rid]
   if (!Array.isArray(items) || !items.length) return null
-  const swaps = replacedInRoutine(st.programme, (S.routines || []).find(r => r.id === rid))
+  const swaps = replacedInRoutine(p, (S.routines || []).find(r => r.id === rid))
   return swaps.size ? items.map(x => (swaps.has(x.id) ? { ...x, id: swaps.get(x.id) } : x)) : items
+}
+
+/** The routines a programme schedules in one week, in the order you train them, rest days left out. */
+function weekSlots(S, p) {
+  const have = new Set((S?.routines || []).map(r => r.id))
+  const slots = p.sequence || weekOrder(wsOf(S)).flatMap(d => p.days?.[d] || [])
+  return slots.filter(id => id !== REST && have.has(id))
+}
+
+/** Which slots of calendar week `n` have a logged workout, each workout used once. */
+function loggedInWeek(S, run, slots, n) {
+  const from = addDays(weekKey(run.startedOn, wsOf(S)), (n - 1) * 7)
+  const to = addDays(from, 7)
+  const left = (Array.isArray(S?.workouts) ? S.workouts : [])
+    .filter(w => String(w?.d || '') >= from && String(w.d) < to).flatMap(routineIdsOf)
+  return slots.map(rid => {
+    const at = left.indexOf(rid)
+    if (at < 0) return false
+    left.splice(at, 1)
+    return true
+  })
+}
+
+/**
+ * Week `n` of the running programme, session by session: `{ deload, sessions: [{ rid,
+ * day, state, items, aims }] }`. `state` is 'done', 'next', 'later' or 'missed'. `items` is the
+ * week's own list for the routine, else the routine's exercises; `aims[i]` holds its %1RM and RPE.
+ */
+export function programmeWeekView(S, n, today = todayISO()) {
+  const st = programmeStatus(S, today)
+  const week = st?.programme.weeks[n - 1]
+  if (!week) return null
+  const p = st.programme
+  const slots = weekSlots(S, p)
+  const total = isLibraryProgramme(p) ? sessionsDone(S, p, st.run, isISO(st.run.pausedOn) ? st.run.pausedOn : null) : 0
+  const done = isLibraryProgramme(p) ? slots.map((_, i) => (n - 1) * slots.length + i < total) : loggedInWeek(S, st.run, slots, n)
+  const nextAt = !st.paused && !st.done && n === st.week ? done.indexOf(false) : -1
+  const bump = Number(S.programme?.bump) || 0
+  return {
+    deload: week.deload === true,
+    sessions: slots.map((rid, i) => {
+      const items = weekItems(S, p, week, rid) || S.routines.find(r => r.id === rid).ex
+      const aims = items.map(x => {
+        const own = x.wk || week.t?.[`${rid}:${x.id}`] || week.t?.[x.id] || {}
+        return { pct: own.pct != null ? Math.min(PCT_MAX, own.pct + bump) : null, rpe: own.rpe ?? week.rpe ?? null, rpes: own.rpes || null }
+      })
+      const state = done[i] ? 'done' : i === nextAt ? 'next' : n < st.week || st.done ? 'missed' : 'later'
+      return { rid, day: i + 1, state, items, aims }
+    }),
+  }
 }
 
 /**

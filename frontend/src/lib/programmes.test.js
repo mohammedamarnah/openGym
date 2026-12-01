@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest
 import {
   normalizeProgramme, programmesOf, newProgramme, saveProgramme, deleteProgramme, resizeWeeks, stepWeek,
   programmeStatus, startProgramme, pauseProgramme, resumeProgramme, endProgramme, repeatProgramme,
-  programmeSlot, pctWeight, importedProgramme, replaceProgrammeExercise, bundleProgramme, programmeRoutineIds, MAX_WEEKS, rpeAs, cleanWeek,
+  programmeSlot, programmeWeekView, pctWeight, importedProgramme, replaceProgrammeExercise, bundleProgramme, programmeRoutineIds, MAX_WEEKS, rpeAs, cleanWeek,
   IMPORT_MAX_SEQUENCE, IMPORT_MAX_TARGETS, IMPORT_MAX_PROGRAMMES,
 } from './programmes.js'
 import { buildSessionEntries } from './session-start.js'
@@ -172,6 +172,27 @@ describe('running a programme', () => {
     s.workouts.push(logged('2026-11-12', BENCH, 100, 5, 'A'))
     resumeProgramme(s, '2026-11-20')
     expect(programmeStatus(s, '2026-11-20')).toMatchObject({ week: 2, day: 1, paused: false })
+  })
+
+  it('the week view of a library programme marks the sessions done in order and the next one', () => {
+    const s = state()
+    saveProgramme(s, block({ src: 'library:x' }))
+    startProgramme(s, 'P', '2026-10-19')
+    s.workouts.push(logged('2026-10-19', BENCH, 100, 5, 'A'))
+    const states = n => programmeWeekView(s, n, '2026-10-27').sessions.map(x => [x.rid, x.state])
+    expect(states(1)).toEqual([['A', 'done'], ['B', 'next']])
+    expect(states(2)).toEqual([['A', 'later'], ['B', 'later']])
+    expect(programmeWeekView(s, 1, '2026-10-27').sessions[0].aims[0]).toEqual({ pct: 75, rpe: 7, rpes: null })
+  })
+
+  it('the week view of a calendar programme reads each week from its own workouts', () => {
+    const s = state()
+    saveProgramme(s, block())
+    startProgramme(s, 'P', '2026-10-19')
+    s.workouts.push(logged('2026-10-22', SQUAT, 100, 5, 'B'))
+    const states = n => programmeWeekView(s, n, '2026-10-27').sessions.map(x => x.state)
+    expect(states(1)).toEqual(['missed', 'done'])
+    expect(states(2)).toEqual(['next', 'later'])
   })
 
   it('repeats from week 1 with a heavier %1RM, keeping your old plan to go back to', () => {

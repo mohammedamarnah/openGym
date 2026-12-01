@@ -1784,6 +1784,25 @@ button.whdr-gym{color:var(--acc-ink);cursor:pointer}
 .prog-pct i{font-style:normal;font-size:var(--fs-footnote);color:var(--label-2)}
 .lrow.prog-now .lrow-t{color:var(--acc-ink);font-weight:600}
 .prog-weeks .stp{flex:none;width:136px}
+.prog-next{margin-bottom:16px}
+.prog-next .prog-name,.prog-day .prog-name{font-weight:600;font-size:var(--fs-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prog-day-ex{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.prog-day-row{display:flex;gap:10px;align-items:baseline;font-size:var(--fs-subhead)}
+.prog-day-row .grow{flex:1;min-width:0}
+.prog-day-row .dim{flex:none;text-align:end;font-size:var(--fs-footnote)}
+.prog-weeks-pick{flex-wrap:nowrap;overflow-x:auto;margin:0 0 12px;padding-bottom:2px}
+.prog-weeks-pick .chip{flex:none}
+.prog-weeks-pick .chip.now:not(.on){color:var(--acc-ink)}
+.prog-deload{margin:0 0 8px}
+.prog-day{padding:0 14px;border-radius:12px;background:var(--surface)}
+.prog-day .prog-day-ex{padding:0 0 12px}
+.prog-day-head{width:100%;display:flex;align-items:center;gap:10px;padding:12px 0;text-align:start;color:var(--label)}
+.prog-day-head .grow{flex:1;min-width:0}
+.prog-day-head .tag{flex:none}
+.prog-day-n{flex:none;width:24px;height:24px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  background:var(--surface-3);font-size:var(--fs-footnote);font-weight:600}
+.prog-day.is-done .prog-day-n{background:var(--green);color:#fff}
+.prog-day.is-done .prog-name{color:var(--label-2)}
 /* "Last time" / "Best set" under the plan line (#173): a button that switches between the two,
    looking like the plain line it replaced, with a small icon to say it can be tapped. */
 .refline{width:100%;display:flex;align-items:flex-start;gap:6px;margin-bottom:4px;padding:0;text-align:start}
@@ -2797,6 +2816,7 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 /* Schedule | Routines (views/Plan.jsx). A settings-like page, one column at every width. */
 .plan-views{margin-bottom:18px}
 .plan-views button{min-height:34px;font-size:var(--fs-subhead)}
+.plan-views button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Program descriptions written in HTML (lib/rich-text.js, components/RichText.jsx). */
 .rich-text > :first-child{margin-top:0}
 .rich-text > :last-child{margin-bottom:0}

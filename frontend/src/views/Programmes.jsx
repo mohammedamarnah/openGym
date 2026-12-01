@@ -71,7 +71,7 @@ function confirmEnd(name) {
 }
 
 /** The running programme's card: where it stands, and what to do with it. */
-function RunningCard({ S, nav }) {
+export function RunningCard({ S, nav }) {
   const update = useStore(s => s.update)
   const st = programmeStatus(S)
   if (!st) return null
