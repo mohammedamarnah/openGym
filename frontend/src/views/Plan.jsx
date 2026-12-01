@@ -24,7 +24,7 @@ import { MOBILE } from '../lib/mobile.js'
 import { coachAvailable } from '../lib/coach.js'
 import { queueOf, queueView } from '../lib/queue.js'
 import { deriveSessionName } from '../lib/session-merge.js'
-import { programmeChip } from '../lib/programmes.js'
+import { programmeChip, programmeStatus } from '../lib/programmes.js'
 import { markUndone, undoMarks } from '../lib/sync-merge.js'
 import {
   scheduleModeOf, queueRecovery, rotationIds, saveRotation, startNewPass, startPass, stopPass,
@@ -38,11 +38,25 @@ import { isOn } from '../lib/modules.js'
 export const PLAN_VIEW_KEY = 'gym_plan_view'
 // The program library pulls in its own chunk only when the Programs tab opens.
 const ProgramBrowser = lazy(() => import('./ProgramLibrary.jsx').then(m => ({ default: m.ProgramBrowser })))
-const readView = () => {
+const ProgramTrain = lazy(() => import('./ProgramTrain.jsx'))
+export const PLAN_RUN_KEY = 'gym_plan_run'
+const runKey = S => (S.programme ? `${S.programme.id}|${S.programme.startedOn}` : '')
+const rememberView = (S, v) => {
   try {
+    localStorage.setItem(PLAN_VIEW_KEY, v)
+    localStorage.setItem(PLAN_RUN_KEY, runKey(S))
+  } catch { /* private mode: the view just isn't remembered */ }
+}
+export function openProgramTab(nav) {
+  rememberView(useStore.getState().S, 'program')
+  nav('/plan')
+}
+const readView = S => {
+  try {
+    if (programmeStatus(S) && localStorage.getItem(PLAN_RUN_KEY) !== runKey(S)) return 'program'
     const v = localStorage.getItem(PLAN_VIEW_KEY)
-    return v === 'routines' || v === 'programs' ? v : 'schedule'
-  } catch { return 'schedule' }
+    return v === 'routines' || v === 'programs' || v === 'program' ? v : 'schedule'
+  } catch { return programmeStatus(S) ? 'program' : 'schedule' }
 }
 
 /* Undo for Plan's two removals (v1.3.11). Both go through the store's normal update, so sync
@@ -144,11 +158,13 @@ export default function Plan() {
   const coachMode = useStore(s => s.coachLocal?.mode)
   const user = useStore(s => s.user)
   const fileRef = useRef(null)
-  const [view, setViewState] = useState(readView)
+  const [picked, setViewState] = useState(() => readView(S))
   const setView = v => {
     setViewState(v)
-    try { localStorage.setItem(PLAN_VIEW_KEY, v) } catch { /* private mode: the view just isn't remembered */ }
+    rememberView(S, v)
   }
+  const running = programmeStatus(S)
+  const view = picked === 'program' && !running ? 'schedule' : picked
 
   /* The Coach's way in from Plan: its own button in the header (a banner over the week was too
      loud, the last entry of the share menu too hidden). Gated by the same predicate every other
@@ -189,19 +205,51 @@ export default function Plan() {
     </div>
     <input ref={fileRef} type="file" accept="application/json,.json" onChange={pickFile} hidden />
     <Segmented className="plan-views" tour="plan-views" value={view} onChange={setView}
-      options={[{ value: 'schedule', label: t('Schedule') }, { value: 'routines', label: t('Routines') }, { value: 'programs', label: t('Programs') }]} />
-    {progChip && <button type="button" className="prog-strip" onClick={() => nav('/plan/programmes')}>
+      options={[
+        ...(running ? [{ value: 'program', label: t('Running program') }] : []),
+        { value: 'schedule', label: t('Schedule') }, { value: 'routines', label: t('Routines') }, { value: 'programs', label: t('Programs') },
+      ]} />
+    {progChip && view !== 'program' && !(running && view === 'schedule') && <button type="button" className="prog-strip" onClick={() => setView(running ? 'program' : 'schedule')}>
       <Icon name="calendar" /><span className="grow">{S.programmes?.[S.programme?.id]?.name || t('Programme')}</span><span className="tag acc">{progChip}</span>
     </button>}
-    {view === 'programs'
-      ? <Suspense fallback={<div className="empty">{t('Loading…')}</div>}><ProgramBrowser /></Suspense>
-      : view === 'routines'
-        ? <Routines S={S} update={update} nav={nav} />
-        : <Schedule S={S} update={update} nav={nav} mode={mode} />}
+    {view === 'program'
+      ? <Suspense fallback={<div className="empty">{t('Loading…')}</div>}><ProgramTrain S={S} /></Suspense>
+      : view === 'programs'
+        ? <Suspense fallback={<div className="empty">{t('Loading…')}</div>}><ProgramBrowser /></Suspense>
+        : view === 'routines'
+          ? <Routines S={S} update={update} nav={nav} />
+          : running
+            ? <OwnSchedule S={S} name={running.programme.name || t('Programme')} onOpen={() => setView('program')} />
+            : <Schedule S={S} update={update} nav={nav} mode={mode} />}
   </div>
 }
 
 /* ================================ Schedule ================================ */
+
+function OwnSchedule({ S, name, onOpen }) {
+  const saved = S.programme?.saved || {}
+  const routineOf = id => S.routines.find(x => x.id === id)
+  const seq = saved.scheduleMode === 'rotation' ? (saved.rotation?.sequence || []).filter(id => id === REST || routineOf(id)) : []
+  const loop = seq.some(id => id !== REST) ? seq : null
+  const row = (key, lead, ids) => {
+    const rs = ids.map(routineOf).filter(Boolean)
+    return <div key={key} className="item plan-day">
+      {lead}
+      <span className={'lrow-i' + (rs.length ? '' : ' rest')}><Icon name={rs.length ? glyphOf(rs[0].emoji) : 'moon'} /></span>
+      <div className="grow"><div className="tt">{rs.length ? deriveSessionName(rs.map(r => r.name)) : t('Rest day')}</div></div>
+    </div>
+  }
+  return <>
+    <Section className="plan-own" footer={t('“{0}” sets your schedule while it runs. Your own schedule comes back when the programme ends.', name)}>
+      <Row icon="calendar" iconTint="var(--acc)" title={name} accessory="chevron" onClick={onOpen} />
+    </Section>
+    <h4 className="sec">{t('Your own schedule')}</h4>
+    {loop
+      ? <div className="list plan-loop">{loop.map((id, i) => row(i, <span className="plan-order">{i + 1}</span>, id === REST ? [] : [id]))}</div>
+      : <div className="list plan-week">{weekOrder(weekStartOf(S)).map(d =>
+        row(d, <span className="plan-day-n" aria-hidden="true">{t(DAYS[d])}</span>, [].concat(saved.week?.[d] || [])))}</div>}
+  </>
+}
 
 function Schedule({ S, update, nav, mode }) {
   const [editLoop, setEditLoop] = useState(false)
